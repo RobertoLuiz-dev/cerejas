@@ -1,0 +1,269 @@
+// This is your Prisma schema file,
+// learn more about it in the docs: https://pris.ly/d/prisma-schema
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+// ─── Auth (NextAuth Prisma Adapter) ──────────────────────────────────────────
+
+model Account {
+  id                String  @id @default(cuid())
+  userId            String
+  type              String
+  provider          String
+  providerAccountId String
+  refresh_token     String? @db.Text
+  access_token      String? @db.Text
+  expires_at        Int?
+  token_type        String?
+  scope             String?
+  id_token          String? @db.Text
+  session_state     String?
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([provider, providerAccountId])
+}
+
+model Session {
+  id           String   @id @default(cuid())
+  sessionToken String   @unique
+  userId       String
+  expires      DateTime
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model VerificationToken {
+  identifier String
+  token      String   @unique
+  expires    DateTime
+
+  @@unique([identifier, token])
+}
+
+// ─── Users & RBAC ────────────────────────────────────────────────────────────
+
+enum Role {
+  ADMIN
+  FINANCEIRO
+  OPERACAO
+  ATENDIMENTO
+  CLIENTE
+}
+
+model User {
+  id            String    @id @default(cuid())
+  name          String?
+  email         String    @unique
+  emailVerified DateTime?
+  image         String?
+  passwordHash  String?
+  role          Role      @default(CLIENTE)
+  active        Boolean   @default(true)
+  customerId    String?   @unique
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+
+  accounts Account[]
+  sessions Session[]
+  orders   Order[]
+  customer Customer? @relation(fields: [customerId], references: [id])
+}
+
+// ─── Customers ───────────────────────────────────────────────────────────────
+
+model Customer {
+  id        String   @id @default(cuid())
+  name      String
+  email     String?
+  phone     String?
+  nif       String?
+  notes     String?  @db.Text
+  active    Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  addresses Address[]
+  orders    Order[]
+  invoices  Invoice[]
+  user      User?
+}
+
+model Address {
+  id         String   @id @default(cuid())
+  customerId String
+  line1      String
+  line2      String?
+  city       String
+  postalCode String
+  country    String   @default("PT")
+  isDefault  Boolean  @default(false)
+  createdAt  DateTime @default(now())
+
+  customer Customer @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  orders   Order[]
+}
+
+// ─── Products ────────────────────────────────────────────────────────────────
+
+model Product {
+  id          String   @id @default(cuid())
+  name        String
+  description String?  @db.Text
+  unitPrice   Decimal  @db.Decimal(10, 2)
+  unit        String   @default("un")
+  active      Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  orderItems OrderItem[]
+}
+
+// ─── Orders ──────────────────────────────────────────────────────────────────
+
+enum OrderType {
+  ENTREGA
+  EVENTO
+}
+
+enum OrderStatus {
+  RASCUNHO
+  CONFIRMADO
+  EM_PRODUCAO
+  PRONTO
+  ENTREGUE
+  CANCELADO
+}
+
+model Order {
+  id          String      @id @default(cuid())
+  type        OrderType
+  status      OrderStatus @default(RASCUNHO)
+  customerId  String
+  addressId   String?
+  userId      String
+  eventDate   DateTime?
+  deliveryAt  DateTime?
+  notes       String?     @db.Text
+  totalAmount Decimal     @db.Decimal(10, 2) @default(0)
+  createdAt   DateTime    @default(now())
+  updatedAt   DateTime    @updatedAt
+
+  customer   Customer    @relation(fields: [customerId], references: [id])
+  address    Address?    @relation(fields: [addressId], references: [id])
+  user       User        @relation(fields: [userId], references: [id])
+  items      OrderItem[]
+  schedules  Schedule[]
+  invoices   Invoice[]
+}
+
+model OrderItem {
+  id        String  @id @default(cuid())
+  orderId   String
+  productId String
+  quantity  Decimal @db.Decimal(10, 3)
+  unitPrice Decimal @db.Decimal(10, 2)
+  subtotal  Decimal @db.Decimal(10, 2)
+
+  order   Order   @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  product Product @relation(fields: [productId], references: [id])
+}
+
+// ─── Schedule ────────────────────────────────────────────────────────────────
+
+enum ScheduleType {
+  PRODUCAO
+  ENTREGA
+  EVENTO
+}
+
+model Schedule {
+  id        String       @id @default(cuid())
+  type      ScheduleType
+  orderId   String?
+  title     String
+  startAt   DateTime
+  endAt     DateTime
+  notes     String?      @db.Text
+  createdAt DateTime     @default(now())
+  updatedAt DateTime     @updatedAt
+
+  order Order? @relation(fields: [orderId], references: [id])
+}
+
+// ─── Invoices & Payments ─────────────────────────────────────────────────────
+
+enum InvoiceStatus {
+  ABERTA
+  PARCIALMENTE_PAGA
+  PAGA
+  VENCIDA
+  CANCELADA
+}
+
+model Invoice {
+  id           String        @id @default(cuid())
+  customerId   String
+  orderId      String?
+  status       InvoiceStatus @default(ABERTA)
+  totalAmount  Decimal       @db.Decimal(10, 2)
+  signalAmount Decimal       @db.Decimal(10, 2) @default(0)
+  paidAmount   Decimal       @db.Decimal(10, 2) @default(0)
+  dueDate      DateTime
+  notes        String?       @db.Text
+  createdAt    DateTime      @default(now())
+  updatedAt    DateTime      @updatedAt
+
+  customer            Customer             @relation(fields: [customerId], references: [id])
+  order               Order?               @relation(fields: [orderId], references: [id])
+  paymentInstructions PaymentInstruction[]
+  payments            Payment[]
+}
+
+model PaymentInstruction {
+  id        String   @id @default(cuid())
+  invoiceId String
+  entity    String
+  reference String
+  amount    Decimal  @db.Decimal(10, 2)
+  qrCode    String?  @db.Text
+  expiresAt DateTime?
+  createdAt DateTime @default(now())
+
+  invoice Invoice @relation(fields: [invoiceId], references: [id], onDelete: Cascade)
+}
+
+model Payment {
+  id          String   @id @default(cuid())
+  invoiceId   String
+  amount      Decimal  @db.Decimal(10, 2)
+  method      String
+  reference   String?
+  paidAt      DateTime @default(now())
+  notes       String?  @db.Text
+  createdAt   DateTime @default(now())
+
+  invoice Invoice @relation(fields: [invoiceId], references: [id])
+}
+
+// ─── Cash Entries (financial log) ────────────────────────────────────────────
+
+enum CashEntryType {
+  RECEITA
+  DESPESA
+}
+
+model CashEntry {
+  id          String        @id @default(cuid())
+  type        CashEntryType
+  description String
+  amount      Decimal       @db.Decimal(10, 2)
+  entryDate   DateTime
+  invoiceId   String?
+  createdAt   DateTime      @default(now())
+}

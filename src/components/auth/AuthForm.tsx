@@ -1,0 +1,211 @@
+"use client";
+
+import { signIn } from "next-auth/react";
+import { useRouter } from "next/navigation";
+import { useState } from "react";
+
+type AuthFormProps = {
+  callbackUrl: string;
+  onAuthenticated?: () => void;
+  initialMode?: "login" | "register";
+};
+
+export function AuthForm({ callbackUrl, onAuthenticated, initialMode = "login" }: AuthFormProps) {
+  const router = useRouter();
+  const [mode, setMode] = useState<"login" | "register">(initialMode);
+  const [error, setError] = useState("");
+  const [success, setSuccess] = useState("");
+  const [loading, setLoading] = useState(false);
+  const [showPassword, setShowPassword] = useState(false);
+
+  async function handleCredentials(e: React.FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    setLoading(true);
+    setError("");
+    const fd = new FormData(e.currentTarget);
+    const res = await signIn("credentials", {
+      email: fd.get("email"),
+      password: fd.get("password"),
+      callbackUrl,
+      redirect: false,
+    });
+    setLoading(false);
+    if (res?.error) {
+      setError("Email ou senha inválidos.");
+      return;
+    }
+    onAuthenticated?.();
+    router.push(callbackUrl);
+  }
+
+  async function handleRegister(e: React.FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    setLoading(true);
+    setError("");
+    setSuccess("");
+
+    const fd = new FormData(e.currentTarget);
+    const name = String(fd.get("name") || "").trim();
+    const email = String(fd.get("email") || "").trim();
+    const password = String(fd.get("password") || "");
+
+    const registerRes = await fetch("/api/auth/register", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ name, email, password }),
+    });
+
+    if (!registerRes.ok) {
+      const data = (await registerRes.json().catch(() => null)) as { error?: string } | null;
+      setLoading(false);
+      setError(data?.error || "Não foi possível criar a conta.");
+      return;
+    }
+
+    const signInRes = await signIn("credentials", {
+      email,
+      password,
+      callbackUrl,
+      redirect: false,
+    });
+
+    setLoading(false);
+    if (signInRes?.error) {
+      setSuccess("Conta criada com sucesso. Faça login para continuar.");
+      setMode("login");
+      return;
+    }
+
+    onAuthenticated?.();
+    router.push(callbackUrl);
+  }
+
+  return (
+    <>
+      {mode === "login" ? (
+        <form onSubmit={handleCredentials} className="space-y-4">
+          <div>
+            <label className="block text-sm font-medium text-gray-700">E-mail</label>
+            <input
+              name="email"
+              type="email"
+              required
+              className="mt-1 block w-full rounded-lg border border-gray-300 px-3 py-2 focus:outline-none focus:ring-2 focus:ring-rose-400"
+            />
+          </div>
+          <div>
+            <label className="block text-sm font-medium text-gray-700">Senha</label>
+            <div className="mt-1 flex items-center gap-2">
+              <input
+                name="password"
+                type={showPassword ? "text" : "password"}
+                required
+                className="block w-full rounded-lg border border-gray-300 px-3 py-2 focus:outline-none focus:ring-2 focus:ring-rose-400"
+              />
+            </div>
+            <label className="mt-2 flex flex-wrap items-center justify-start gap-2 text-xs text-zinc-600 sm:justify-end">
+              <input
+                type="checkbox"
+                checked={showPassword}
+                onChange={(event) => setShowPassword(event.target.checked)}
+                className="h-4 w-4 rounded border-gray-300 text-rose-600 focus:ring-rose-500"
+              />
+              <span className="leading-snug">Mostrar senha</span>
+            </label>
+          </div>
+          {error && <p className="text-sm text-red-500">{error}</p>}
+          {success && <p className="text-sm text-emerald-600">{success}</p>}
+          <button
+            type="submit"
+            disabled={loading}
+            className="w-full bg-rose-500 text-white py-2 rounded-lg hover:bg-rose-600 disabled:opacity-50"
+          >
+            {loading ? "A entrar..." : "Entrar"}
+          </button>
+          <p className="text-center text-sm text-gray-600">
+            Primeiro acesso?{" "}
+            <button
+              type="button"
+              onClick={() => {
+                setMode("register");
+                setError("");
+                setSuccess("");
+                setShowPassword(false);
+              }}
+              className="font-semibold text-rose-600 hover:underline"
+            >
+              Criar uma conta!
+            </button>
+          </p>
+        </form>
+      ) : (
+        <form onSubmit={handleRegister} className="space-y-4">
+          <div>
+            <label className="block text-sm font-medium text-gray-700">Nome</label>
+            <input
+              name="name"
+              type="text"
+              required
+              minLength={2}
+              className="mt-1 block w-full rounded-lg border border-gray-300 px-3 py-2 focus:outline-none focus:ring-2 focus:ring-rose-400"
+            />
+          </div>
+          <div>
+            <label className="block text-sm font-medium text-gray-700">E-mail</label>
+            <input
+              name="email"
+              type="email"
+              required
+              className="mt-1 block w-full rounded-lg border border-gray-300 px-3 py-2 focus:outline-none focus:ring-2 focus:ring-rose-400"
+            />
+          </div>
+          <div>
+            <label className="block text-sm font-medium text-gray-700">Senha</label>
+            <div className="mt-1 flex items-center gap-2">
+              <input
+                name="password"
+                type={showPassword ? "text" : "password"}
+                required
+                minLength={8}
+                className="block w-full rounded-lg border border-gray-300 px-3 py-2 focus:outline-none focus:ring-2 focus:ring-rose-400"
+              />
+            </div>
+            <label className="mt-2 flex flex-wrap items-center justify-start gap-2 text-xs text-zinc-600 sm:justify-end">
+              <input
+                type="checkbox"
+                checked={showPassword}
+                onChange={(event) => setShowPassword(event.target.checked)}
+                className="h-4 w-4 rounded border-gray-300 text-rose-600 focus:ring-rose-500"
+              />
+              <span className="leading-snug">Mostrar senha</span>
+            </label>
+          </div>
+          {error && <p className="text-sm text-red-500">{error}</p>}
+          <button
+            type="submit"
+            disabled={loading}
+            className="w-full bg-rose-500 text-white py-2 rounded-lg hover:bg-rose-600 disabled:opacity-50"
+          >
+            {loading ? "A criar..." : "Criar conta"}
+          </button>
+          <p className="text-center text-sm text-gray-600">
+            Já tem conta?{" "}
+            <button
+              type="button"
+              onClick={() => {
+                setMode("login");
+                setError("");
+                setSuccess("");
+                setShowPassword(false);
+              }}
+              className="font-semibold text-rose-600 hover:underline"
+            >
+              Entrar
+            </button>
+          </p>
+        </form>
+      )}
+
+    </>
+  );
+}

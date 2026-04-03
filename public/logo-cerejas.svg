@@ -1,0 +1,22 @@
+<svg width="560" height="165" viewBox="0 0 560 165" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <title>Cerejas Doceria</title>
+  <desc>Logotipo vetorial com duas cerejas e wordmark Cereja's.</desc>
+
+  <path d="M54 82C60 48 78 33 103 27" stroke="#0D7A3A" stroke-width="4" stroke-linecap="round"/>
+  <path d="M96 86C94 52 103 37 126 25" stroke="#0D7A3A" stroke-width="4" stroke-linecap="round"/>
+
+  <path d="M101 26C84 22 73 9 77 4C91 4 106 11 112 28" fill="#18974A"/>
+  <path d="M108 29C127 20 144 24 150 37C130 44 116 41 108 29" fill="#159548"/>
+
+  <circle cx="58" cy="92" r="24" fill="#F0156A"/>
+  <circle cx="103" cy="97" r="24" fill="#ED1366"/>
+  <ellipse cx="49" cy="83" rx="8" ry="5" fill="#FF7DAE" opacity="0.45"/>
+  <ellipse cx="94" cy="88" rx="8" ry="5" fill="#FF7DAE" opacity="0.45"/>
+
+  <text x="150" y="90" fill="#121212" font-size="74" font-family="Georgia, 'Times New Roman', serif" font-style="italic" font-weight="700">
+    Cereja's
+  </text>
+  <text x="555" y="145" fill="#9B1C4A" font-size="26" font-family="'Trebuchet MS', Arial, sans-serif" font-style="normal" font-weight="400" letter-spacing="4" text-anchor="end">
+    Doces artesanais
+  </text>
+</svg>
