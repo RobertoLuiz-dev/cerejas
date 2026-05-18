@@ -19,7 +19,7 @@ const ROLE_COLORS: Record<Role, string> = {
   CLIENTE: "bg-gray-100 text-gray-600",
 };
 
-export function UtilizadoresClient({ currentUserId }: { currentUserId: string }) {
+export function UsersClient({ currentUserId }: { currentUserId: string }) {
   const [users, setUsers] = useState<User[]>([]);
   const [customers, setCustomers] = useState<Customer[]>([]);
   const [saving, setSaving] = useState<string | null>(null);

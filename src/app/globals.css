@@ -26,5 +26,23 @@ body {
 }
 
 html {
+  scroll-behavior: smooth;
   scrollbar-gutter: stable;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+}
+
+@keyframes dot-shrink {
+  from { width: 2rem; }
+  to   { width: 0.875rem; }
+}
+
+.dot-shrink {
+  animation-name: dot-shrink;
+  animation-timing-function: linear;
+  animation-fill-mode: forwards;
 }

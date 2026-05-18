@@ -11,7 +11,7 @@ const KPI_CONFIG = [
   { key: "inadimplencia", label: "Inadimplência", color: "text-red-600" },
 ] as const;
 
-export function FinanceiroClient() {
+export function FinanceClient() {
   const [kpis, setKpis] = useState<KPIs | null>(null);
   const [entries, setEntries] = useState<CashEntry[]>([]);
 

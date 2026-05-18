@@ -2,6 +2,7 @@
 import { useState, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import { OrderStatus, OrderType } from "@prisma/client";
+import * as yup from "yup";
 
 type Order = {
   id: string; type: OrderType; status: OrderStatus;
@@ -29,7 +30,37 @@ const NEXT_STATUS: Partial<Record<OrderStatus, OrderStatus>> = {
 
 const EMPTY_FORM = { customerId: "", type: "ENTREGA" as OrderType, eventDate: "", deliveryAt: "", notes: "" };
 
-export function PedidosClient({ canCreate, canUpdateStatus }: { canCreate: boolean; canUpdateStatus: boolean }) {
+type PedidoFieldErrors = Partial<Record<"customerId" | "type" | "eventDate" | "deliveryAt" | "notes", string>>;
+
+const pedidoSchema = yup.object({
+  customerId: yup.string().required("Selecione um cliente."),
+  type: yup.mixed<OrderType>().oneOf(["ENTREGA", "EVENTO"], "Tipo inválido.").required("O tipo é obrigatório."),
+  eventDate: yup
+    .string()
+    .nullable()
+    .test("eventDate-valid", "A data do evento/entrega é inválida.", (value) => !value || !Number.isNaN(new Date(value).getTime())),
+  deliveryAt: yup
+    .string()
+    .nullable()
+    .test("deliveryAt-valid", "A data de entrega é inválida.", (value) => !value || !Number.isNaN(new Date(value).getTime())),
+  notes: yup.string().trim().max(2000, "As notas não podem exceder 2000 caracteres.").nullable(),
+});
+
+function mapYupErrors(err: unknown): PedidoFieldErrors {
+  if (!(err instanceof yup.ValidationError)) return {};
+
+  const errors: PedidoFieldErrors = {};
+  for (const issue of err.inner) {
+    if (!issue.path || errors[issue.path as keyof PedidoFieldErrors]) continue;
+    errors[issue.path as keyof PedidoFieldErrors] = issue.message;
+  }
+  if (err.path && !errors[err.path as keyof PedidoFieldErrors]) {
+    errors[err.path as keyof PedidoFieldErrors] = err.message;
+  }
+  return errors;
+}
+
+export function OrdersClient({ canCreate, canUpdateStatus }: { canCreate: boolean; canUpdateStatus: boolean }) {
   const router = useRouter();
   const [orders, setOrders] = useState<Order[]>([]);
   const [customers, setCustomers] = useState<Customer[]>([]);
@@ -38,6 +69,31 @@ export function PedidosClient({ canCreate, canUpdateStatus }: { canCreate: boole
   const [form, setForm] = useState(EMPTY_FORM);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
+  const [fieldErrors, setFieldErrors] = useState<PedidoFieldErrors>({});
+
+  async function validateField<K extends keyof PedidoFieldErrors>(field: K, value?: string) {
+    const nextForm = value === undefined ? form : { ...form, [field]: value };
+    const payload = {
+      customerId: nextForm.customerId,
+      type: nextForm.type,
+      eventDate: nextForm.eventDate || null,
+      deliveryAt: nextForm.deliveryAt || null,
+      notes: nextForm.notes.trim() || null,
+    };
+
+    try {
+      await pedidoSchema.validateAt(field, payload);
+      setFieldErrors((prev) => {
+        const next = { ...prev };
+        delete next[field];
+        return next;
+      });
+    } catch (err) {
+      if (err instanceof yup.ValidationError) {
+        setFieldErrors((prev) => ({ ...prev, [field]: err.message }));
+      }
+    }
+  }
 
   const [refreshKey, setRefreshKey] = useState(0);
   function load() { setRefreshKey(k => k + 1); }
@@ -58,11 +114,28 @@ export function PedidosClient({ canCreate, canUpdateStatus }: { canCreate: boole
   }
 
   async function save() {
+    const payload = {
+      customerId: form.customerId,
+      type: form.type,
+      eventDate: form.eventDate || null,
+      deliveryAt: form.deliveryAt || null,
+      notes: form.notes.trim() || null,
+    };
+
+    try {
+      await pedidoSchema.validate(payload, { abortEarly: false });
+      setFieldErrors({});
+    } catch (err) {
+      setError("");
+      setFieldErrors(mapYupErrors(err));
+      return;
+    }
+
     setSaving(true); setError("");
-    const res = await fetch("/api/pedidos", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(form) });
+    const res = await fetch("/api/pedidos", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) });
     setSaving(false);
     if (!res.ok) { setError((await res.json()).error ?? "Erro"); return; }
-    setModal(false); setForm(EMPTY_FORM); load(); router.refresh();
+    setModal(false); setForm(EMPTY_FORM); setFieldErrors({}); load(); router.refresh();
   }
 
   return (
@@ -70,7 +143,7 @@ export function PedidosClient({ canCreate, canUpdateStatus }: { canCreate: boole
       <div className="flex items-center justify-between mb-6">
         <h1 className="text-2xl font-semibold text-gray-800">Pedidos</h1>
         {canCreate && (
-          <button onClick={() => { setError(""); setModal(true); }} className="bg-rose-600 text-white text-sm px-4 py-2 rounded-lg hover:bg-rose-700">
+          <button onClick={() => { setError(""); setFieldErrors({}); setModal(true); }} className="bg-rose-600 text-white text-sm px-4 py-2 rounded-lg hover:bg-rose-700">
             + Novo pedido
           </button>
         )}
@@ -138,34 +211,42 @@ export function PedidosClient({ canCreate, canUpdateStatus }: { canCreate: boole
             <div>
               <label className="block text-xs text-gray-500 mb-1">Cliente *</label>
               <select value={form.customerId} onChange={e => setForm(f => ({ ...f, customerId: e.target.value }))}
+                onBlur={() => validateField("customerId")}
                 className="w-full border rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-rose-300">
                 <option value="">Seleccionar…</option>
                 {customers.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
               </select>
+              {fieldErrors.customerId && <p className="mt-1 text-xs text-red-500">{fieldErrors.customerId}</p>}
             </div>
             <div>
               <label className="block text-xs text-gray-500 mb-1">Tipo *</label>
               <select value={form.type} onChange={e => setForm(f => ({ ...f, type: e.target.value as OrderType }))}
+                onBlur={() => validateField("type")}
                 className="w-full border rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-rose-300">
                 <option value="ENTREGA">Entrega</option>
                 <option value="EVENTO">Evento</option>
               </select>
+              {fieldErrors.type && <p className="mt-1 text-xs text-red-500">{fieldErrors.type}</p>}
             </div>
             <div>
               <label className="block text-xs text-gray-500 mb-1">Data do evento / entrega</label>
               <input type="datetime-local" value={form.eventDate}
                 onChange={e => setForm(f => ({ ...f, eventDate: e.target.value ? new Date(e.target.value).toISOString() : "" }))}
+                onBlur={() => validateField("eventDate")}
                 className="w-full border rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-rose-300" />
+              {fieldErrors.eventDate && <p className="mt-1 text-xs text-red-500">{fieldErrors.eventDate}</p>}
             </div>
             <div>
               <label className="block text-xs text-gray-500 mb-1">Notas</label>
               <textarea value={form.notes} onChange={e => setForm(f => ({ ...f, notes: e.target.value }))} rows={2}
+                onBlur={() => validateField("notes")}
                 className="w-full border rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-rose-300" />
+              {fieldErrors.notes && <p className="mt-1 text-xs text-red-500">{fieldErrors.notes}</p>}
             </div>
             {error && <p className="text-red-500 text-xs">{error}</p>}
             <div className="flex gap-2 justify-end pt-2">
-              <button onClick={() => setModal(false)} className="text-sm text-gray-500 px-4 py-2 rounded-lg hover:bg-gray-100">Cancelar</button>
-              <button onClick={save} disabled={saving || !form.customerId}
+              <button onClick={() => { setModal(false); setFieldErrors({}); }} className="text-sm text-gray-500 px-4 py-2 rounded-lg hover:bg-gray-100">Cancelar</button>
+              <button onClick={save} disabled={saving}
                 className="bg-rose-600 text-white text-sm px-4 py-2 rounded-lg hover:bg-rose-700 disabled:opacity-50">
                 {saving ? "A criar…" : "Criar pedido"}
               </button>

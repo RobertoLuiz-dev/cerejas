@@ -3,10 +3,10 @@ import Image from "next/image";
 export function SiteFooter() {
   return (
     <footer className="border-t border-rose-100 bg-white/85">
-      <div className="mx-auto flex w-full max-w-6xl flex-col gap-6 px-6 py-8 md:flex-row md:items-center md:justify-between">
-        <div>
-          <Image src="/logo-cerejas.svg" alt="Logotipo Cerejas" width={205} height={56} className="h-10 w-auto" />
-          <p className="mt-1 text-sm text-zinc-600">Para celebrar momentos inesquecíveis.</p>
+      <div className="mx-auto flex w-full max-w-6xl flex-col gap-4 px-6 py-1 md:flex-row md:items-center md:justify-between">
+        <div className="flex items-center gap-6">
+          <Image src="/logo-cerejas.svg" alt="Logotipo Cerejas" width={205} height={56} className="h-8 w-auto" />
+          <p className="text-sm leading-snug font-bold italic" style={{ fontFamily: "Georgia, 'Times New Roman', serif", color: "#56172E" }}>Para celebrar momentos inesquecíveis.</p>
         </div>
 
         <div className="flex items-center gap-3">

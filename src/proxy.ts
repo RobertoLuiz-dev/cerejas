@@ -4,21 +4,39 @@ import { Role } from "@prisma/client";
 import { NextResponse } from "next/server";
 
 const STAFF_SECTIONS = ["clientes", "pedidos", "agenda", "cobranças", "financeiro", "utilizadores"] as const;
-const CLIENTE_SECTIONS = ["pedidos", "fatura", "agenda", "perfil"] as const;
+const STAFF_SECTIONS_EN = ["customers", "orders", "schedule", "invoices", "finance", "users"] as const;
+const STAFF_SECTION_MAP: Record<(typeof STAFF_SECTIONS_EN)[number], (typeof STAFF_SECTIONS)[number]> = {
+  customers: "clientes",
+  orders: "pedidos",
+  schedule: "agenda",
+  invoices: "cobranças",
+  finance: "financeiro",
+  users: "utilizadores",
+};
+const LEGACY_CUSTOMER_SECTIONS = ["pedidos", "fatura", "agenda", "perfil", "checkout"] as const;
+const CUSTOMER_SECTIONS = ["orders", "invoices", "schedule", "profile", "checkout"] as const;
 
 export default auth((req) => {
   const { nextUrl, auth: session } = req;
   const isLegacyLogin = nextUrl.pathname === "/auth/login";
   const isDashboardHome = nextUrl.pathname === "/dashboard";
-  const staffSection = STAFF_SECTIONS.find(
+  const isStaffHome = nextUrl.pathname === "/staff";
+  const legacyStaffSection = STAFF_SECTIONS.find(
     (item) => nextUrl.pathname === `/dashboard/${item}` || nextUrl.pathname.startsWith(`/dashboard/${item}/`)
   );
-  const isStaffArea = isDashboardHome || !!staffSection;
+  const staffSection = STAFF_SECTIONS_EN.find(
+    (item) => nextUrl.pathname === `/staff/${item}` || nextUrl.pathname.startsWith(`/staff/${item}/`)
+  );
+  const isStaffArea = isDashboardHome || isStaffHome || !!legacyStaffSection || !!staffSection;
   const isPortalHome = nextUrl.pathname === "/portal";
-  const clienteSection = CLIENTE_SECTIONS.find(
+  const isCustomerHome = nextUrl.pathname === "/customer";
+  const legacyCustomerSection = LEGACY_CUSTOMER_SECTIONS.find(
     (item) => nextUrl.pathname === `/portal/${item}` || nextUrl.pathname.startsWith(`/portal/${item}/`)
   );
-  const isClienteArea = isPortalHome || !!clienteSection;
+  const customerSection = CUSTOMER_SECTIONS.find(
+    (item) => nextUrl.pathname === `/customer/${item}` || nextUrl.pathname.startsWith(`/customer/${item}/`)
+  );
+  const isClienteArea = isPortalHome || isCustomerHome || !!legacyCustomerSection || !!customerSection;
   const isProtected = isStaffArea || isClienteArea;
   const isInternalApi =
     nextUrl.pathname.startsWith("/api/") && !nextUrl.pathname.startsWith("/api/auth");
@@ -29,7 +47,7 @@ export default auth((req) => {
 
   if (!session && isLegacyLogin) {
     const callbackFromQuery = nextUrl.searchParams.get("callbackUrl");
-    const callbackUrl = callbackFromQuery?.startsWith("/") ? callbackFromQuery : "/dashboard";
+    const callbackUrl = callbackFromQuery?.startsWith("/") ? callbackFromQuery : "/staff";
     const landingUrl = new URL("/", req.url);
     landingUrl.searchParams.set("auth", "1");
     landingUrl.searchParams.set("callbackUrl", callbackUrl);
@@ -52,7 +70,7 @@ export default auth((req) => {
   if (session && isLegacyLogin) {
     const callbackUrl = nextUrl.searchParams.get("callbackUrl");
     const role = session.user?.role as Role | undefined;
-    const defaultHome = role === Role.CLIENTE ? "/portal" : "/dashboard";
+    const defaultHome = role === Role.CLIENTE ? "/customer" : "/staff";
     const safeCallbackUrl = callbackUrl?.startsWith("/") ? callbackUrl : defaultHome;
     return NextResponse.redirect(new URL(safeCallbackUrl, req.url));
   }
@@ -60,13 +78,14 @@ export default auth((req) => {
   if (session?.user?.role) {
     const role = session.user.role as Role;
     if (isStaffArea && !isStaff(role)) {
-      return NextResponse.redirect(new URL("/portal", req.url));
+      return NextResponse.redirect(new URL("/customer", req.url));
     }
     if (isClienteArea && isStaff(role)) {
-      return NextResponse.redirect(new URL("/dashboard", req.url));
+      return NextResponse.redirect(new URL("/staff", req.url));
     }
-    if (staffSection && !canAccess(staffSection, role)) {
-      return NextResponse.redirect(new URL("/dashboard", req.url));
+    const sectionKey = staffSection ? STAFF_SECTION_MAP[staffSection] : legacyStaffSection;
+    if (sectionKey && !canAccess(sectionKey, role)) {
+      return NextResponse.redirect(new URL("/staff", req.url));
     }
   }
 

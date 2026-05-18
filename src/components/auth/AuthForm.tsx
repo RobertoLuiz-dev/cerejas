@@ -3,6 +3,50 @@
 import { signIn } from "next-auth/react";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
+import * as yup from "yup";
+
+const loginSchema = yup.object({
+  email: yup.string().trim().email("Informe um e-mail válido.").required("O e-mail é obrigatório."),
+  password: yup
+    .string()
+    .min(8, "A senha deve ter no mínimo 8 caracteres.")
+    .required("A senha é obrigatória."),
+});
+
+const registerSchema = yup.object({
+  name: yup
+    .string()
+    .trim()
+    .min(2, "O nome deve ter pelo menos 2 caracteres.")
+    .required("O nome é obrigatório."),
+  email: yup.string().trim().email("Informe um e-mail válido.").required("O e-mail é obrigatório."),
+  password: yup
+    .string()
+    .min(8, "A senha deve ter no mínimo 8 caracteres.")
+    .required("A senha é obrigatória."),
+});
+
+type FieldErrors = Partial<Record<"name" | "email" | "password", string>>;
+
+function mapYupErrors(err: unknown): FieldErrors {
+  if (!(err instanceof yup.ValidationError)) {
+    return {};
+  }
+
+  const errors: FieldErrors = {};
+  for (const issue of err.inner) {
+    if (!issue.path || errors[issue.path as keyof FieldErrors]) {
+      continue;
+    }
+    errors[issue.path as keyof FieldErrors] = issue.message;
+  }
+
+  if (err.path && !errors[err.path as keyof FieldErrors]) {
+    errors[err.path as keyof FieldErrors] = err.message;
+  }
+
+  return errors;
+}
 
 type AuthFormProps = {
   callbackUrl: string;
@@ -14,18 +58,48 @@ export function AuthForm({ callbackUrl, onAuthenticated, initialMode = "login" }
   const router = useRouter();
   const [mode, setMode] = useState<"login" | "register">(initialMode);
   const [error, setError] = useState("");
+  const [fieldErrors, setFieldErrors] = useState<FieldErrors>({});
   const [success, setSuccess] = useState("");
   const [loading, setLoading] = useState(false);
   const [showPassword, setShowPassword] = useState(false);
 
+  async function validateField(field: keyof FieldErrors, value: string) {
+    const schema = mode === "login" ? loginSchema : registerSchema;
+
+    try {
+      await schema.validateAt(field, { [field]: value });
+      setFieldErrors((prev) => {
+        const next = { ...prev };
+        delete next[field];
+        return next;
+      });
+    } catch (err) {
+      if (err instanceof yup.ValidationError) {
+        setFieldErrors((prev) => ({ ...prev, [field]: err.message }));
+      }
+    }
+  }
+
   async function handleCredentials(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
+    const fd = new FormData(e.currentTarget);
+    const email = String(fd.get("email") || "").trim();
+    const password = String(fd.get("password") || "");
+
+    try {
+      await loginSchema.validate({ email, password }, { abortEarly: false });
+      setFieldErrors({});
+    } catch (err) {
+      setError("");
+      setFieldErrors(mapYupErrors(err));
+      return;
+    }
+
     setLoading(true);
     setError("");
-    const fd = new FormData(e.currentTarget);
     const res = await signIn("credentials", {
-      email: fd.get("email"),
-      password: fd.get("password"),
+      email,
+      password,
       callbackUrl,
       redirect: false,
     });
@@ -40,14 +114,24 @@ export function AuthForm({ callbackUrl, onAuthenticated, initialMode = "login" }
 
   async function handleRegister(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    setLoading(true);
-    setError("");
-    setSuccess("");
-
     const fd = new FormData(e.currentTarget);
     const name = String(fd.get("name") || "").trim();
     const email = String(fd.get("email") || "").trim();
     const password = String(fd.get("password") || "");
+
+    try {
+      await registerSchema.validate({ name, email, password }, { abortEarly: false });
+      setFieldErrors({});
+    } catch (err) {
+      setError("");
+      setSuccess("");
+      setFieldErrors(mapYupErrors(err));
+      return;
+    }
+
+    setLoading(true);
+    setError("");
+    setSuccess("");
 
     const registerRes = await fetch("/api/auth/register", {
       method: "POST",
@@ -83,15 +167,16 @@ export function AuthForm({ callbackUrl, onAuthenticated, initialMode = "login" }
   return (
     <>
       {mode === "login" ? (
-        <form onSubmit={handleCredentials} className="space-y-4">
+        <form onSubmit={handleCredentials} noValidate className="space-y-4">
           <div>
             <label className="block text-sm font-medium text-gray-700">E-mail</label>
             <input
               name="email"
               type="email"
-              required
+              onBlur={(event) => validateField("email", event.currentTarget.value)}
               className="mt-1 block w-full rounded-lg border border-gray-300 px-3 py-2 focus:outline-none focus:ring-2 focus:ring-rose-400"
             />
+            {fieldErrors.email && <p className="mt-1 text-xs text-red-500">{fieldErrors.email}</p>}
           </div>
           <div>
             <label className="block text-sm font-medium text-gray-700">Senha</label>
@@ -99,10 +184,11 @@ export function AuthForm({ callbackUrl, onAuthenticated, initialMode = "login" }
               <input
                 name="password"
                 type={showPassword ? "text" : "password"}
-                required
+                onBlur={(event) => validateField("password", event.currentTarget.value)}
                 className="block w-full rounded-lg border border-gray-300 px-3 py-2 focus:outline-none focus:ring-2 focus:ring-rose-400"
               />
             </div>
+            {fieldErrors.password && <p className="mt-1 text-xs text-red-500">{fieldErrors.password}</p>}
             <label className="mt-2 flex flex-wrap items-center justify-start gap-2 text-xs text-zinc-600 sm:justify-end">
               <input
                 type="checkbox"
@@ -130,6 +216,7 @@ export function AuthForm({ callbackUrl, onAuthenticated, initialMode = "login" }
                 setMode("register");
                 setError("");
                 setSuccess("");
+                setFieldErrors({});
                 setShowPassword(false);
               }}
               className="font-semibold text-rose-600 hover:underline"
@@ -139,25 +226,26 @@ export function AuthForm({ callbackUrl, onAuthenticated, initialMode = "login" }
           </p>
         </form>
       ) : (
-        <form onSubmit={handleRegister} className="space-y-4">
+        <form onSubmit={handleRegister} noValidate className="space-y-4">
           <div>
             <label className="block text-sm font-medium text-gray-700">Nome</label>
             <input
               name="name"
               type="text"
-              required
-              minLength={2}
+              onBlur={(event) => validateField("name", event.currentTarget.value)}
               className="mt-1 block w-full rounded-lg border border-gray-300 px-3 py-2 focus:outline-none focus:ring-2 focus:ring-rose-400"
             />
+            {fieldErrors.name && <p className="mt-1 text-xs text-red-500">{fieldErrors.name}</p>}
           </div>
           <div>
             <label className="block text-sm font-medium text-gray-700">E-mail</label>
             <input
               name="email"
               type="email"
-              required
+              onBlur={(event) => validateField("email", event.currentTarget.value)}
               className="mt-1 block w-full rounded-lg border border-gray-300 px-3 py-2 focus:outline-none focus:ring-2 focus:ring-rose-400"
             />
+            {fieldErrors.email && <p className="mt-1 text-xs text-red-500">{fieldErrors.email}</p>}
           </div>
           <div>
             <label className="block text-sm font-medium text-gray-700">Senha</label>
@@ -165,11 +253,11 @@ export function AuthForm({ callbackUrl, onAuthenticated, initialMode = "login" }
               <input
                 name="password"
                 type={showPassword ? "text" : "password"}
-                required
-                minLength={8}
+                onBlur={(event) => validateField("password", event.currentTarget.value)}
                 className="block w-full rounded-lg border border-gray-300 px-3 py-2 focus:outline-none focus:ring-2 focus:ring-rose-400"
               />
             </div>
+            {fieldErrors.password && <p className="mt-1 text-xs text-red-500">{fieldErrors.password}</p>}
             <label className="mt-2 flex flex-wrap items-center justify-start gap-2 text-xs text-zinc-600 sm:justify-end">
               <input
                 type="checkbox"
@@ -196,6 +284,7 @@ export function AuthForm({ callbackUrl, onAuthenticated, initialMode = "login" }
                 setMode("login");
                 setError("");
                 setSuccess("");
+                setFieldErrors({});
                 setShowPassword(false);
               }}
               className="font-semibold text-rose-600 hover:underline"

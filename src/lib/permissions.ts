@@ -4,6 +4,7 @@ import { Role } from "@prisma/client";
 export const ROLE_PERMISSIONS: Record<string, Role[]> = {
   // Secções internas (staff)
   dashboard: [Role.ADMIN, Role.FINANCEIRO, Role.OPERACAO, Role.ATENDIMENTO],
+  produtos: [Role.ADMIN, Role.ATENDIMENTO],
   clientes: [Role.ADMIN, Role.FINANCEIRO, Role.ATENDIMENTO],
   pedidos: [Role.ADMIN, Role.OPERACAO, Role.ATENDIMENTO],
   agenda: [Role.ADMIN, Role.OPERACAO, Role.ATENDIMENTO],

@@ -10,8 +10,7 @@ export function CtaSection() {
         </p>
         <div className="mt-7 flex flex-wrap justify-end gap-3">
           <Link
-            href="/?auth=1&callbackUrl=/portal"
-            scroll={false}
+            href="/shop"
             className="rounded-xl bg-rose-500 px-6 py-3 text-sm font-bold text-white transition hover:bg-rose-400"
           >
             Iniciar encomenda

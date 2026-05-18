@@ -9,19 +9,22 @@ export function BrandHeader() {
   };
   return (
     <header className="sticky top-0 z-30 border-b border-rose-200/70 bg-white/85 backdrop-blur-md">
-      <div className="mx-auto flex w-full max-w-6xl items-center justify-between px-6 py-4">
+      <div className="mx-auto flex w-full max-w-6xl items-center justify-between px-6 py-3">
         <Link href="/" onClick={handleLogoClick} className="flex items-center gap-3 transition hover:opacity-80">
           <Image
             src="/logo-cerejas.svg"
             alt="Logotipo Cerejas Doceria"
             width={205}
             height={56}
-            className="h-11 w-auto"
+            className="h-9 w-auto"
             priority
           />
         </Link>
 
         <nav className="hidden items-center gap-6 text-sm font-semibold text-zinc-700 md:flex">
+          <Link href="/shop" className="transition hover:text-rose-700">
+            Shop
+          </Link>
           <a href="#produtos" className="transition hover:text-rose-700">
             Produtos
           </a>
@@ -38,11 +41,11 @@ export function BrandHeader() {
 
         <div className="flex items-center gap-3">
           <Link
-            href="/?auth=1&callbackUrl=/dashboard"
+            href="/?auth=1&callbackUrl=/shop"
             scroll={false}
-            className="rounded-xl border border-zinc-300 bg-white px-4 py-2 text-xs font-bold uppercase tracking-wide text-zinc-800 transition hover:border-zinc-400"
+            className="rounded-xl border border-zinc-300 bg-white px-4 py-1.5 text-xs font-bold uppercase tracking-wide text-zinc-800 transition hover:border-zinc-400"
           >
-            Entrar
+            Sign in
           </Link>
         </div>
       </div>

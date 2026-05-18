@@ -37,13 +37,12 @@ export function EventsSection({ events }: EventsSectionProps) {
 
             <div className="mt-8 flex flex-wrap justify-end gap-3">
               <Link
-                href="/?auth=1&callbackUrl=/portal"
+                href="/?auth=1&callbackUrl=/shop"
                 scroll={false}
                 className="rounded-xl bg-rose-600 px-5 py-3 text-sm font-bold text-white transition hover:bg-rose-700"
               >
                 Reservar data
               </Link>
-            
             </div>
           </div>
         </div>
